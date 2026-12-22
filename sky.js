@@ -421,6 +421,34 @@ class Sky {
     attempt();
   }
 
+  // Lichtschein: weicher Verlauf ohne Knick, mit feinem Rauschen gegen sichtbare Ringe
+  _glowSprite(rgb) {
+    const rad = Math.max(8, Math.round(this._R * 1.8 * this._dpr)), key = rad + '|' + rgb.join();
+    if (this._glowKey === key) return this._glowC;
+    const n = rad * 2, c = this._glowC || document.createElement('canvas');
+    c.width = n; c.height = n;
+    const g = c.getContext('2d'), im = g.createImageData(n, n), D = im.data;
+    const e = 0.09, e0 = Math.sqrt(1 + e * e) - e;
+    for (let y = 0, o = 0; y < n; y++) {
+      const dy = (y + 0.5 - rad) / rad;
+      for (let x = 0; x < n; x++, o += 4) {
+        D[o + 3] = 255;
+        const dx = (x + 0.5 - rad) / rad, q = dx * dx + dy * dy;
+        if (q >= 1) continue;
+        const u = 1 - (Math.sqrt(q + e * e) - e) / e0, a = 0.07 * u * u;
+        const z = Math.random(), w = (Math.random() - 0.5) * 1.2;
+        for (let k = 0; k < 3; k++) {
+          const v = rgb[k] * a;
+          D[o + k] = Math.max(0, Math.floor(v + z + w * (v < 1 ? v : 1)));
+        }
+      }
+    }
+    g.putImageData(im, 0, 0);
+    this._glowC = c;
+    this._glowKey = key;
+    return c;
+  }
+
   _text(ctx, str, x, y, font, track) {
     const key = font + '|' + track + '|' + str;
     ctx.font = font;
@@ -477,13 +505,12 @@ class Sky {
     ctx.globalCompositeOperation = 'lighter';
 
     if (L > 0.004) {
-      const rr = R * 1.8;
-      const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, rr);
-      g.addColorStop(0, 'rgba(' + rgbStr + ',' + (0.07 * L).toFixed(4) + ')');
-      g.addColorStop(0.4, 'rgba(' + rgbStr + ',' + (0.025 * L).toFixed(4) + ')');
-      g.addColorStop(1, 'rgba(' + rgbStr + ',0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(lx - rr, ly - rr, rr * 2, rr * 2);
+      const G = this._glowSprite(rgb), dp = this._dpr;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = L > 0.99 ? 1 : L;
+      ctx.drawImage(G, Math.round(lx * dp - G.width / 2), Math.round(ly * dp - G.height / 2));
+      ctx.setTransform(dp, 0, 0, dp, 0, 0);
+      ctx.globalAlpha = 1;
     }
 
     ctx.fillStyle = solid;
